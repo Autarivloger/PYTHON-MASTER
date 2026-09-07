@@ -8,6 +8,15 @@ server and no domain name. Your progress, notes and settings are stored in your
 browser's `localStorage`, and nothing is sent anywhere unless you deliberately
 connect an AI endpoint yourself.
 
+There are two courses, and you can switch between them at any time without
+losing progress in either:
+
+- **Python** — the language itself. 14 days, 34 lessons.
+- **Engineering foundations** — how a computer runs your code, debugging,
+  testing, version control, complexity, data structures, algorithms, clean
+  code, tooling, the web, databases, and working in a real codebase.
+  16 days, 56 lessons.
+
 ---
 
 ## Quick start
@@ -22,7 +31,7 @@ npm run dev
 
 Open the address it prints — normally <http://localhost:5173> — in your browser.
 
-That is all. The app works immediately in **Demo Tutor Mode**, using the 34
+That is all. The app works immediately in **Demo Tutor Mode**, using the 90
 built-in lessons and their feedback. No API key is needed.
 
 ### All the commands
@@ -41,9 +50,10 @@ To stop the dev server, press `Ctrl + C` in the terminal.
 
 ## What is in the app
 
-**Home** — your current level, the goal, a progress bar with the completed
-lesson count, a *Continue learning* button, and the list of concepts you have
-struggled with.
+**Home** — the course switcher, your current level, the goal, a progress bar
+with the completed lesson count, a *Continue learning* button, the list of
+concepts you have struggled with, and the day-by-day plan for the course you
+are in.
 
 **Tutor** — the chat-style lesson. The tutor teaches exactly one concept at a
 time: a short explanation in plain English, one small code example, then one
@@ -70,11 +80,30 @@ finished, your accuracy, the topics due for revisiting, your saved notes, and a
   (10 minutes → 6 hours → 1 day → 3 days → 7 days → 16 days), and a concept
   that is due always takes priority over new material.
 
-### The learning path
+### Days are themes, not deadlines
+
+Nothing is compressed to fit a single sitting. A day that needs more than one
+session simply holds more lessons, numbered so you always know where you are:
+Day 4 with four lessons is Day 4.1, 4.2, 4.3 and 4.4. Take a week over a day if
+that day deserves a week — the numbering does not change and nothing is skipped.
+
+Those labels are derived from the curriculum, never typed into a lesson, so
+adding a lesson to a day renumbers that day automatically.
+
+### The Python path (14 days)
 
 What is Python? → variables → data types → input and output → conditions →
 loops → functions → lists → dictionaries → files → object-oriented programming
 → modules → error handling → projects.
+
+### The Engineering foundations path (16 days)
+
+What a computer actually is → everything is numbers → how code becomes
+something that runs → names, objects and references → thinking like an engineer
+→ debugging as a discipline → testing → version control → complexity and speed
+→ data structures from first principles → algorithms → writing code others can
+read → the command line and environments → how the internet works → data that
+outlives your program → working as an engineer.
 
 ---
 
@@ -91,14 +120,22 @@ src/
   types.ts                     All shared TypeScript types
 
   data/                        THE CURRICULUM — edit here to add lessons
-    topics.ts                  The 14 topics, in teaching order
-    curriculum.ts              Combines the lessons, provides lookup helpers
-    practice.ts                The practice question bank
+    topics.ts                  Both courses' days, in teaching order
+    curriculum.ts              Combines lessons, derives day labels, lookups
+    practice.ts                The practice question bank (both courses)
     lessons/
-      foundations.ts           What is Python, variables, data types, I/O
-      control-flow.ts          Conditions, loops, functions
-      data-structures.ts       Lists, dictionaries, files
-      advanced.ts              Classes, modules, error handling, projects
+      foundations.ts           Python: what it is, variables, data types, I/O
+      control-flow.ts          Python: conditions, loops, functions
+      data-structures.ts       Python: lists, dictionaries, files
+      advanced.ts              Python: classes, modules, errors, projects
+      engineering/
+        machine.ts             Days 1-3: hardware, binary, how code runs
+        memory-thinking.ts     Days 4-5: references, mutation, decomposition
+        debugging-testing.ts   Days 6-7: tracebacks, bisection, pytest
+        versioning-complexity.ts  Days 8-9: git, Big-O, profiling
+        structures-algorithms.ts  Days 10-11: hash tables, search, recursion
+        craft-tooling.ts       Days 12-13: naming, coupling, venv, PATH
+        systems.ts             Days 14-16: HTTP, SQL, code review
 
   lib/                         THE TUTOR LOGIC
     policy.ts                  The exact teaching policy text
@@ -113,6 +150,7 @@ src/
 
   components/
     Layout.tsx                 App shell, navigation, page header
+    TrackSwitcher.tsx          Switches between the two courses
     SettingsPanel.tsx          Settings drawer (AI connection, policy, name)
     RichText.tsx               Renders the tutor's bold/code/fenced text
     ProgressBar.tsx            Accessible progress bar
@@ -126,7 +164,8 @@ src/
 ### Adding your own lessons
 
 Add an object to any file in `src/data/lessons/` and it appears in the path
-automatically — no component changes needed. Each lesson needs a title, a key
+automatically — no component changes needed, and the day label is worked out
+from its topic and position. Each lesson needs a title, a key
 idea, a few short explanation paragraphs, one code example, and one question
 with its hints, its answer, and optionally the misconceptions you want the tutor
 to recognise:

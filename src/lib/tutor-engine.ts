@@ -1,6 +1,6 @@
 import type { AppState, ChatMessage, Lesson, Question } from '../types';
-import { getLesson, LESSONS } from '../data/curriculum';
-import { getTopic } from '../data/topics';
+import { dayLabel, getLesson, lessonsForTrack, trackOf } from '../data/curriculum';
+import { getTopic, getTrack } from '../data/topics';
 import { makeId } from './storage';
 import { nextReview } from './spaced-repetition';
 import type { CheckResult } from './answer-check';
@@ -47,22 +47,31 @@ export interface NextStep {
  * skipping anything already completed.
  */
 export function chooseNextStep(state: AppState, now = Date.now()): NextStep | null {
+  const track = state.activeTrack;
+  const inTrack = lessonsForTrack(track);
+  if (inTrack.length === 0) return null;
+
+  // A concept that is due for review beats new material — but only within the
+  // course you are currently studying.
   const due = nextReview(state.stats, now);
   if (due) {
     const lesson = getLesson(due.lessonId);
-    if (lesson) return { lesson, isReview: true, pathComplete: false };
+    if (lesson && trackOf(lesson) === track) {
+      return { lesson, isReview: true, pathComplete: false };
+    }
   }
 
   const completed = new Set(state.completedLessonIds);
-  const upcoming = LESSONS.find((lesson) => !completed.has(lesson.id));
+  const upcoming = inTrack.find((lesson) => !completed.has(lesson.id));
   if (upcoming) return { lesson: upcoming, isReview: false, pathComplete: false };
 
   // Path finished: keep the weakest concept in rotation rather than stopping.
   const weakest = Object.values(state.stats)
     .filter((s) => s.wrong > 0)
-    .sort((a, b) => a.strength - b.strength)[0];
-  const lesson = getLesson(weakest?.lessonId) ?? LESSONS[LESSONS.length - 1];
-  return { lesson, isReview: true, pathComplete: true };
+    .map((s) => getLesson(s.lessonId))
+    .filter((lesson): lesson is Lesson => Boolean(lesson) && trackOf(lesson!) === track)
+    .sort((a, b) => (state.stats[a.id]?.strength ?? 0) - (state.stats[b.id]?.strength ?? 0))[0];
+  return { lesson: weakest ?? inTrack[inTrack.length - 1], isReview: true, pathComplete: true };
 }
 
 /**
@@ -108,7 +117,8 @@ export function presentLesson(
     messages.push(message('system', note, { lessonId: lesson.id }));
   }
 
-  const header = `**${lesson.title}**${topic ? `  ·  ${topic.title}` : ''}`;
+  const day = dayLabel(lesson.id);
+  const header = `**Day ${day} — ${lesson.title}**${topic && topic.title !== lesson.title ? `  ·  ${topic.title}` : ''}`;
   const body = lesson.explanation.join('\n\n');
   messages.push(message('tutor', `${header}\n\n${body}`, { lessonId: lesson.id }));
 
@@ -265,18 +275,23 @@ export function transitionMessage(from: Lesson, state: AppState): ChatMessage | 
   const upcoming = chooseNextStep(state);
   if (!upcoming) return null;
   if (upcoming.lesson.id === from.id) return null;
-  return message('system', `Next up: ${upcoming.lesson.title}`, { lessonId: upcoming.lesson.id });
+  return message('system', `Next up — Day ${dayLabel(upcoming.lesson.id)}: ${upcoming.lesson.title}`, {
+    lessonId: upcoming.lesson.id,
+  });
 }
 
 /** The opening line of the conversation. */
 export function greetingText(state: AppState): string {
   const name = state.learnerName.trim();
   const hello = name ? `Hello ${name}.` : 'Hello.';
-  const done = state.completedLessonIds.length;
+  const course = getTrack(state.activeTrack)?.title ?? 'Python';
+  const done = lessonsForTrack(state.activeTrack).filter((lesson) =>
+    state.completedLessonIds.includes(lesson.id),
+  ).length;
 
   if (done > 0) {
-    return `${hello} Welcome back — you have finished ${done} lesson${done === 1 ? '' : 's'} so far. Let us pick up where we left off.`;
+    return `${hello} Welcome back to **${course}** — you have finished ${done} lesson${done === 1 ? '' : 's'} in this course so far. Let us pick up where we left off.`;
   }
 
-  return `${hello} I am your Python tutor. We go one concept at a time: I explain it simply, show a small example, then ask you one question and wait for your answer. If you get it wrong I will tell you what the misunderstanding was and give you a hint — not the answer — so you can try again.`;
+  return `${hello} We are starting **${course}**. We go one concept at a time: I explain it simply, show a small example, then ask you one question and wait for your answer. If you get it wrong I will tell you what the misunderstanding was and give you a hint — not the answer — so you can try again.\n\nDays are themes, not deadlines. A day with several lessons runs 3.1, 3.2, 3.3 — take as long over each as it deserves.`;
 }

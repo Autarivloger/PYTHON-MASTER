@@ -1,16 +1,17 @@
 import { Link } from 'react-router-dom';
 import { Page } from '../components/Layout';
 import ProgressBar from '../components/ProgressBar';
+import TrackSwitcher from '../components/TrackSwitcher';
 import { useAppState } from '../state/app-state';
-import { getLesson, LESSON_COUNT, LESSONS } from '../data/curriculum';
-import { getTopic } from '../data/topics';
+import { dayLabel, getLesson, lessonsForTrack, trackLessonCount } from '../data/curriculum';
+import { TRACKS, getTopic, getTrack, topicsForTrack } from '../data/topics';
 import { accuracy, formatDue, isDue, weakConcepts } from '../lib/spaced-repetition';
 import { chooseNextStep } from '../lib/tutor-engine';
 import { POLICY_RULES } from '../lib/policy';
 import { ArrowRightIcon, CheckIcon, LightbulbIcon } from '../components/Icons';
 
-function levelForProgress(completed: number): string {
-  const share = completed / LESSON_COUNT;
+function levelForProgress(completed: number, total: number): string {
+  const share = total === 0 ? 0 : completed / total;
   if (share >= 0.85) return 'Advanced';
   if (share >= 0.5) return 'Intermediate';
   if (share >= 0.2) return 'Early intermediate';
@@ -19,28 +20,47 @@ function levelForProgress(completed: number): string {
 
 export function HomePage() {
   const { state } = useAppState();
-  const completed = state.completedLessonIds.length;
+  const track = state.activeTrack;
+  const trackInfo = getTrack(track);
+  const completedIds = new Set(state.completedLessonIds);
+
+  const trackLessons = lessonsForTrack(track);
+  const total = trackLessonCount(track);
+  const completed = trackLessons.filter((l) => completedIds.has(l.id)).length;
+
   const step = chooseNextStep(state);
-  const weak = weakConcepts(state.stats).slice(0, 5);
-  const rate = accuracy(state.stats);
-  const started = completed > 0 || state.transcript.length > 0;
+  const trackStats = Object.fromEntries(
+    Object.entries(state.stats).filter(([, stat]) => getTopic(stat.topicId)?.track === track),
+  );
+  const weak = weakConcepts(trackStats).slice(0, 5);
+  const rate = accuracy(trackStats);
+  const started = state.completedLessonIds.length > 0 || state.transcript.length > 0;
   const greeting = state.learnerName ? `Welcome back, ${state.learnerName}` : 'Welcome back';
+
+  const days = topicsForTrack(track);
+  const currentDay = step ? getTopic(step.lesson.topicId)?.day : undefined;
 
   return (
     <Page
       title={started ? greeting : 'Welcome to My Python Tutor'}
-      description="One concept at a time, at your own pace. Everything is saved in this browser — nothing leaves your computer."
+      description="One concept at a time, at your own pace. Nothing is compressed to fit a day, and nothing leaves your computer."
+      actions={<TrackSwitcher />}
     >
       <div className="grid gap-5 lg:grid-cols-3">
         {/* Progress card */}
         <section className="card p-5 sm:p-6 lg:col-span-2">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-teal-800">
+            {trackInfo?.title}
+          </p>
+          <p className="mt-1 text-sm text-ink-600">{trackInfo?.description}</p>
+
+          <div className="mt-5 flex flex-wrap items-start justify-between gap-4 border-t border-ink-200 pt-5">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Current level</p>
               <p className="mt-1 text-2xl font-semibold tracking-tight text-ink-900">
-                {levelForProgress(completed)}
+                {levelForProgress(completed, total)}
               </p>
-              <p className="mt-1 text-sm text-ink-600">Goal: {state.goal}</p>
+              <p className="mt-1 text-sm text-ink-600">Goal: {trackInfo?.goal ?? state.goal}</p>
             </div>
             <div className="text-right">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Accuracy</p>
@@ -54,9 +74,9 @@ export function HomePage() {
           <div className="mt-6">
             <ProgressBar
               value={completed}
-              max={LESSON_COUNT}
+              max={total}
               label="Lessons completed"
-              caption={`${completed} of ${LESSON_COUNT}`}
+              caption={`${completed} of ${total}`}
             />
           </div>
 
@@ -64,13 +84,19 @@ export function HomePage() {
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
               {started ? 'Up next' : 'Starting point'}
             </p>
-            <p className="mt-1.5 text-base font-medium text-ink-900">{step?.lesson.title ?? 'All caught up'}</p>
-            {step && (
-              <p className="mt-1 text-sm leading-relaxed text-ink-600">
-                {step.isReview
-                  ? 'A concept you found tricky, coming back around for review.'
-                  : step.lesson.keyIdea}
-              </p>
+            {step ? (
+              <>
+                <p className="mt-1.5 text-base font-medium text-ink-900">
+                  Day {dayLabel(step.lesson.id)} — {step.lesson.title}
+                </p>
+                <p className="mt-1 text-sm leading-relaxed text-ink-600">
+                  {step.isReview
+                    ? 'A concept you found tricky, coming back around for review.'
+                    : step.lesson.keyIdea}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1.5 text-base font-medium text-ink-900">All caught up</p>
             )}
           </div>
 
@@ -109,7 +135,9 @@ export function HomePage() {
                   <li key={stat.lessonId} className="rounded-xl border border-ink-200 p-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-sm font-medium leading-snug text-ink-900">{lesson.title}</p>
+                        <p className="text-sm font-medium leading-snug text-ink-900">
+                          Day {dayLabel(lesson.id)} — {lesson.title}
+                        </p>
                         <p className="mt-0.5 text-xs text-ink-500">{topic?.title}</p>
                       </div>
                       <span
@@ -145,28 +173,56 @@ export function HomePage() {
               </li>
             ))}
           </ul>
+
+          <div className="mt-5 grid gap-3 border-t border-ink-200 pt-5 sm:grid-cols-2">
+            {TRACKS.map((t) => {
+              const lessons = lessonsForTrack(t.id);
+              const done = lessons.filter((l) => completedIds.has(l.id)).length;
+              return (
+                <div key={t.id} className="rounded-xl border border-ink-200 p-3.5">
+                  <p className="text-sm font-medium text-ink-900">{t.title}</p>
+                  <p className="mt-0.5 text-xs text-ink-500">{t.tagline}</p>
+                  <p className="mt-2 text-xs tabular-nums text-ink-600">
+                    {done} of {lessons.length} lessons · {topicsForTrack(t.id).length} days
+                  </p>
+                  <div className="mt-2">
+                    <ProgressBar value={done} max={lessons.length} size="sm" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
 
-        {/* Path preview */}
+        {/* Day list */}
         <section className="card p-5 sm:p-6">
-          <h2 className="text-base font-semibold text-ink-900">The path ahead</h2>
-          <p className="mt-1 text-sm text-ink-600">
-            {LESSON_COUNT} lessons, from &ldquo;What is Python?&rdquo; to your first project.
+          <h2 className="text-base font-semibold text-ink-900">The days ahead</h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink-600">
+            A day is a theme, not a deadline. Spend a week on one if it deserves a week.
           </p>
           <ol className="mt-3 space-y-1.5">
-            {LESSONS.slice(0, 5).map((lesson) => {
-              const done = state.completedLessonIds.includes(lesson.id);
+            {days.map((topic) => {
+              const lessons = trackLessons.filter((l) => l.topicId === topic.id);
+              const done = lessons.length > 0 && lessons.every((l) => completedIds.has(l.id));
+              const isCurrent = topic.day === currentDay;
               return (
-                <li key={lesson.id} className="flex items-center gap-2.5 text-sm">
+                <li key={topic.id} className="flex items-start gap-2.5 text-sm">
                   <span
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${
-                      done ? 'bg-teal-600 text-white' : 'bg-ink-200 text-ink-600'
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-medium ${
+                      done
+                        ? 'bg-teal-600 text-white'
+                        : isCurrent
+                          ? 'bg-amber-200 text-amber-900'
+                          : 'bg-ink-200 text-ink-600'
                     }`}
                     aria-hidden="true"
                   >
-                    {done ? '✓' : ''}
+                    {done ? '✓' : topic.day}
                   </span>
-                  <span className={done ? 'text-ink-500 line-through' : 'text-ink-800'}>{lesson.title}</span>
+                  <span className={done ? 'text-ink-500' : 'text-ink-800'}>
+                    {topic.title}
+                    <span className="text-ink-400"> · {lessons.length}</span>
+                  </span>
                 </li>
               );
             })}

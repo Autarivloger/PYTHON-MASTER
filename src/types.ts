@@ -8,6 +8,12 @@
 
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 
+/**
+ * A track is a self-contained course. Each one has its own day-numbered path,
+ * its own progress, and its own place in the tutor.
+ */
+export type Track = 'python' | 'engineering';
+
 export type QuestionKind = 'mcq' | 'short' | 'code';
 
 export interface Choice {
@@ -74,6 +80,15 @@ export interface Topic {
   title: string;
   summary: string;
   level: Level;
+  track: Track;
+  /**
+   * Which study day this topic is. A topic that needs more than one sitting
+   * simply holds more lessons — they become Day 3.1, Day 3.2 and so on, so a
+   * topic is never squeezed into a single session to keep the numbering tidy.
+   */
+  day: number;
+  /** What you should be able to do by the end of the day. Shown in the roadmap. */
+  outcome?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -162,6 +177,8 @@ export interface AppState {
   createdAt: number;
   learnerName: string;
   goal: string;
+  /** Which course the tutor is currently teaching. */
+  activeTrack: Track;
   currentLessonId: string | null;
   completedLessonIds: string[];
   stats: Record<string, ConceptStat>;

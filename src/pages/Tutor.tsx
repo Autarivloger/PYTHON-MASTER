@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Page } from '../components/Layout';
 import RichText from '../components/RichText';
 import ConfirmDialog from '../components/ConfirmDialog';
+import TrackSwitcher from '../components/TrackSwitcher';
 import { useAppState } from '../state/app-state';
-import { getTopic } from '../data/topics';
-import { getLesson } from '../data/curriculum';
+import { getTopic, getTrack } from '../data/topics';
+import { dayLabel, getLesson } from '../data/curriculum';
 import { checkAnswer } from '../lib/answer-check';
 import { askTutor, isAiConfigured } from '../lib/ai-client';
 import {
@@ -90,6 +91,7 @@ export function TutorPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
+  const lastTrack = useRef(state.activeTrack);
 
   const aiOn = isAiConfigured(state.settings);
 
@@ -143,6 +145,15 @@ export function TutorPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [state.transcript.length, pending]);
+
+  // Switching course clears the transcript in the reducer; start the new
+  // course's first unfinished lesson here.
+  useEffect(() => {
+    if (lastTrack.current === state.activeTrack) return;
+    lastTrack.current = state.activeTrack;
+    const step = chooseNextStep(state);
+    if (step) beginLesson(step.lesson, step.isReview, [message('tutor', greetingText(state))]);
+  }, [state, beginLesson]);
 
   const topic = useMemo(() => (session ? getTopic(session.lesson.topicId) : undefined), [session]);
   const lessonNotes = useMemo(
@@ -268,10 +279,13 @@ export function TutorPage() {
           : 'Demo Tutor Mode — the built-in lessons and feedback. Add an AI endpoint in Settings whenever you like.'
       }
       actions={
-        <button type="button" className="btn-secondary" onClick={() => setRestartOpen(true)}>
-          <RefreshIcon className="h-4 w-4" />
-          Restart conversation
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <TrackSwitcher />
+          <button type="button" className="btn-secondary" onClick={() => setRestartOpen(true)}>
+            <RefreshIcon className="h-4 w-4" />
+            Restart conversation
+          </button>
+        </div>
       }
     >
       <div className="grid gap-5 lg:grid-cols-3">
@@ -379,7 +393,9 @@ export function TutorPage() {
         {/* Side panel */}
         <aside className="space-y-5">
           <section className="card p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Current concept</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+              {session ? `Day ${dayLabel(session.lesson.id)}` : 'Current concept'}
+            </p>
             <h2 className="mt-1.5 text-lg font-semibold text-ink-900">{session?.lesson.title ?? '—'}</h2>
             {topic && topic.title !== session?.lesson.title && (
               <p className="mt-0.5 text-sm text-ink-600">{topic.title}</p>
@@ -405,6 +421,10 @@ export function TutorPage() {
                   <div>
                     <dt className="text-xs text-ink-500">Mode</dt>
                     <dd className="mt-0.5 font-medium text-ink-800">{aiOn ? 'AI tutor' : 'Demo tutor'}</dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-xs text-ink-500">Course</dt>
+                    <dd className="mt-0.5 font-medium text-ink-800">{getTrack(state.activeTrack)?.title}</dd>
                   </div>
                 </dl>
               </>

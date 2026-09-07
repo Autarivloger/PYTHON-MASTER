@@ -25,6 +25,7 @@ export function createInitialState(now = Date.now()): AppState {
     createdAt: now,
     learnerName: '',
     goal: 'Master Python',
+    activeTrack: 'python',
     currentLessonId: null,
     completedLessonIds: [],
     stats: {},

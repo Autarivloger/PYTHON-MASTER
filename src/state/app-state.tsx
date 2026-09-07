@@ -7,7 +7,7 @@ import {
   useReducer,
   type ReactNode,
 } from 'react';
-import type { AiSettings, AppState, ChatMessage, Note } from '../types';
+import type { AiSettings, AppState, ChatMessage, Note, Track } from '../types';
 import { clearState, createInitialState, loadState, makeId, saveState } from '../lib/storage';
 import { newStat, recordAttempt } from '../lib/spaced-repetition';
 
@@ -27,6 +27,7 @@ export interface PracticeDelta {
 type Action =
   | { type: 'set-settings'; settings: Partial<AiSettings> }
   | { type: 'set-learner-name'; name: string }
+  | { type: 'set-active-track'; track: Track }
   | { type: 'append-messages'; messages: ChatMessage[] }
   | { type: 'reset-transcript' }
   | { type: 'set-current-lesson'; lessonId: string | null }
@@ -44,6 +45,12 @@ function reducer(state: AppState, action: Action): AppState {
 
     case 'set-learner-name':
       return { ...state, learnerName: action.name };
+
+    case 'set-active-track':
+      if (state.activeTrack === action.track) return state;
+      // Switching course clears the on-screen conversation but keeps every
+      // completed lesson, note and review date in both tracks.
+      return { ...state, activeTrack: action.track, transcript: [], currentLessonId: null, streak: 0 };
 
     case 'append-messages':
       return { ...state, transcript: [...state.transcript, ...action.messages] };
@@ -94,7 +101,12 @@ function reducer(state: AppState, action: Action): AppState {
       // Keep the AI connection settings — resetting progress should not make
       // you re-type an endpoint and key.
       const fresh = createInitialState();
-      return { ...fresh, settings: state.settings, learnerName: state.learnerName };
+      return {
+        ...fresh,
+        settings: state.settings,
+        learnerName: state.learnerName,
+        activeTrack: state.activeTrack,
+      };
     }
 
     default:
@@ -106,6 +118,7 @@ interface AppStateContextValue {
   state: AppState;
   setSettings: (settings: Partial<AiSettings>) => void;
   setLearnerName: (name: string) => void;
+  setActiveTrack: (track: Track) => void;
   appendMessages: (messages: ChatMessage[]) => void;
   resetTranscript: () => void;
   setCurrentLesson: (lessonId: string | null) => void;
@@ -131,6 +144,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       state,
       setSettings: (settings) => dispatch({ type: 'set-settings', settings }),
       setLearnerName: (name) => dispatch({ type: 'set-learner-name', name }),
+      setActiveTrack: (track) => dispatch({ type: 'set-active-track', track }),
       appendMessages: (messages) => dispatch({ type: 'append-messages', messages }),
       resetTranscript: () => dispatch({ type: 'reset-transcript' }),
       setCurrentLesson: (lessonId) => dispatch({ type: 'set-current-lesson', lessonId }),

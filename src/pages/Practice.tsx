@@ -3,9 +3,10 @@ import { Page } from '../components/Layout';
 import RichText from '../components/RichText';
 import { useAppState } from '../state/app-state';
 import { PRACTICE_ITEMS } from '../data/practice';
-import { TOPICS, getTopic } from '../data/topics';
+import { getTopic, topicsForTrack } from '../data/topics';
 import { checkPracticeAnswer } from '../lib/answer-check';
 import { weakConcepts } from '../lib/spaced-repetition';
+import TrackSwitcher from '../components/TrackSwitcher';
 import { CheckIcon, LightbulbIcon, RefreshIcon } from '../components/Icons';
 import type { PracticeItem } from '../types';
 
@@ -30,20 +31,27 @@ export function PracticePage() {
   const [answerShown, setAnswerShown] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const trackTopics = useMemo(() => topicsForTrack(state.activeTrack), [state.activeTrack]);
+  const trackTopicIds = useMemo(() => new Set(trackTopics.map((t) => t.id)), [trackTopics]);
+
   const weakTopics = useMemo(
-    () => Array.from(new Set(weakConcepts(state.stats).map((s) => s.topicId))),
-    [state.stats],
+    () =>
+      Array.from(new Set(weakConcepts(state.stats).map((s) => s.topicId))).filter((id) =>
+        trackTopicIds.has(id),
+      ),
+    [state.stats, trackTopicIds],
   );
 
   const items = useMemo(() => {
+    const inTrack = PRACTICE_ITEMS.filter((item) => trackTopicIds.has(item.topicId));
     const filtered =
       topicFilter === 'all'
-        ? PRACTICE_ITEMS
+        ? inTrack
         : topicFilter === 'review'
-          ? PRACTICE_ITEMS.filter((item) => weakTopics.includes(item.topicId))
-          : PRACTICE_ITEMS.filter((item) => item.topicId === topicFilter);
+          ? inTrack.filter((item) => weakTopics.includes(item.topicId))
+          : inTrack.filter((item) => item.topicId === topicFilter);
     return orderItems(filtered, topicFilter === 'all' ? weakTopics : []);
-  }, [topicFilter, weakTopics]);
+  }, [topicFilter, weakTopics, trackTopicIds]);
 
   const item = items[Math.min(index, Math.max(0, items.length - 1))];
 
@@ -109,6 +117,7 @@ export function PracticePage() {
     <Page
       title="Practice"
       description="Short questions and small coding exercises. The hint always comes before the answer."
+      actions={<TrackSwitcher onSwitch={() => changeFilter('all')} />}
     >
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="card p-5 sm:p-6 lg:col-span-2">
@@ -125,9 +134,9 @@ export function PracticePage() {
               >
                 <option value="all">All topics</option>
                 {weakTopics.length > 0 && <option value="review">Needs review ({weakTopics.length})</option>}
-                {TOPICS.map((topic) => (
+                {trackTopics.map((topic) => (
                   <option key={topic.id} value={topic.id}>
-                    {topic.title}
+                    Day {topic.day} — {topic.title}
                   </option>
                 ))}
               </select>
